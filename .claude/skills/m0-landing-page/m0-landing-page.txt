@@ -10,7 +10,7 @@ Walks you through Milestone 0 end-to-end, in the order the course runs it:
   Lovable (hair-themed marketplace landing + role-tab auth)
     -> GitHub  -> make repo public
     -> set up the Cowork project + connectors (AWS / Vercel / Supabase)
-    -> cache the GitHub token in Secrets Manager
+    -> connect GitHub (GitHub Integration connector)
     -> convert to a deployable build & push
     -> deploy to Vercel
     -> swap auth to your own Supabase + add the profiles.role stub
@@ -32,9 +32,8 @@ By the end you have:
   2. A GitHub repo (created by Lovable) holding that code, made PUBLIC.
   3. A Cowork desktop project with AWS MCP, Vercel Connect, and Supabase
      Connector installed — the workbench every later milestone uses.
-  4. The GitHub PAT cached in AWS Secrets Manager (barber-project/github), so
-     this and every later session recall the same token to modify the repo
-     instead of re-pasting one.
+  4. The GitHub connector (GitHub Integration) authorized on that repo, so
+     this and every later session can modify the repo without any token.
   5. A live Vercel URL that auto-deploys the repo on every push.
   6. Auth wired up — register / log in / log out. v1 starts on Lovable Cloud
      (fastest path to a working sign-up), then swaps to your own Supabase.
@@ -73,9 +72,9 @@ REQUIRED EXTERNAL ACCOUNTS  (register all first; stop if any is missing)
   1. Lovable (lovable.dev)  — generates the v1 hair-marketplace UI + role-tab
      auth.
   2. GitHub  — Lovable creates a repo here; you make it public; Vercel imports
-     from it. A fine-grained PAT (single repo, Contents: Write) gets cached in
-     Secrets Manager (Step 5).
-  3. AWS  — Secrets Manager holds the GitHub token so future sessions reuse it;
+     from it. Cowork gets write access through the GitHub Integration
+     connector (Step 5) — no Personal Access Token.
+  3. AWS  — Secrets Manager holds local-dev API keys (e.g. OpenAI in M4);
      Route 53 is used in M3. Reached via the AWS MCP connector (Cowork, browser
      sign-in) or your local aws CLI login (CLI).
   4. Vercel  — auto-deploys the GitHub repo; reached via Vercel Connect.
@@ -100,7 +99,7 @@ schedule and booking features come in M1.1+.
    2. Check v1 on Lovable
    3. Migrate code -> GitHub, make repo public
    4. Set up the Cowork project + connectors (AWS / Vercel / Supabase)
-   5. Cache the GitHub token in Secrets Manager (barber-project/github)
+   5. Connect GitHub to Cowork (GitHub Integration connector)
    6. Convert to a deployable build + push to GitHub
    7. Deploy to Vercel
    8. Swap auth -> your own Supabase (+ Vercel env vars)
@@ -311,50 +310,32 @@ Prompt """
   what org and projects do I have in my supabase organization?
 """
 
-
 ------------------------------------------------------------------------------
- STEP 5 — Cache the GitHub token in Secrets Manager (the re-use point)
+ STEP 5 — Connect GitHub to Cowork (the GitHub connector — no token)
 ------------------------------------------------------------------------------
 From here on, Claude Code itself edits the repo (Step 6 pushes a deployable
-build; later milestones push API routes + migrations). It needs a GitHub write
-token — and you don't want to paste a fresh one into every new session. So store
-it ONCE in Secrets Manager and recall the same token every session.
+build; later milestones push API routes + migrations). It gets write access
+through the GitHub connector, so there is NO Personal Access Token to create,
+paste or store — every new session can push as long as the connector is on.
 
-5.1 — Create a scoped GitHub PAT.
-  Go to https://github.com/settings/personal-access-tokens -> Generate new token
-  -> Fine-grained -> Only select repositories -> select this repo -> Repository
-  permissions -> Contents -> Read and write -> generate token (github_pat_...).
-  Contents:Write is enough to push; don't grant more.
+5.1 — Cowork -> Customize -> Connectors -> search "GitHub Integration" ->
+  Connect -> select GitHub Integration -> Select repositories on GitHub ->
+  Install GitHub App -> (enter the GitHub verification code if asked) -> choose
+  this repo -> Save.
 
-5.2 — Hand it to Claude Code and have it store the secret. In Cowork the AWS MCP
-  does the write:
+5.2 — Back in Cowork, confirm the repo shows as authorized, then sanity-check:
 
 Prompt """
-  Here is my GitHub Personal Access Token: XXXXX . 
-  Use the AWS MCP to store it in Secrets Manager so we can re-use it in a new session 
-  (secret namebarber-project/github, region us-east-1).
+  You can edit the "your GitHub repo" project in my GitHub repository ?
 """
 
-  CLI equivalent:
-    aws secretsmanager create-secret --name barber-project/github \
-      --secret-string '<the github_pat_... token>' --region us-east-1
-    # already exists ->
-    aws secretsmanager put-secret-value --secret-id barber-project/github \
-      --secret-string '<token>' --region us-east-1
+Verify: Claude answers that it can modify the repo and push back to GitHub.
 
-This is the OPERATIONAL-secret pattern: the GitHub PAT and any local-dev API key
-live in barber-project/* in Secrets Manager — app-runtime keys (Stripe,
-Supabase) go to Vercel env instead (Steps 8 + M2.1). Later sessions discover the
-token by scanning list-secrets for a name containing "github".
-
-Verify: ask the AWS MCP to list secrets and confirm a github-ish one is there
-(CLI: aws secretsmanager list-secrets --region us-east-1 --query
-"SecretList[].Name").
-
-Note: the GitHub PAT is a real write-credential — keep it scoped to
-Contents:Write on the one repo and never commit it or echo it into the front-end
-bundle. Secrets Manager is KMS-encrypted, IAM-scoped, GetSecretValue is
-CloudTrail-logged.
+If a later push is refused (403 / "resource not accessible"), the GitHub App
+isn't installed on that repo — repeat 5.1 and add it. Don't fall back to a
+Personal Access Token. AWS Secrets Manager stays for local-dev API keys only
+(barber-project/*); app-runtime keys (Stripe, Supabase) go to Vercel env
+(Steps 8 + M2.1).
 
 
 ------------------------------------------------------------------------------
@@ -368,8 +349,8 @@ standard Next.js app (Vercel's native target) — just confirm the build command
 and that /login + /barbers both resolve. (Attaching lovable-best-practice in
 Step 1 usually prevents the SSR trap — do this anyway.)
 
-Have Claude Code apply the fix and push it straight to main, recalling the token
-from the secret (no re-paste):
+Have Claude Code apply the fix and push it straight to main through the GitHub
+connector (no token):
 
 Prompt """
   GITHUB REPO: XXXXX.
@@ -379,12 +360,11 @@ Prompt """
   so /login and /barbers deep-link). If it's a Next.js app, keep it as a
   standard Next.js project and just confirm the build is clean. Keep all UI, the
   role tab, and styling unchanged.
-  Then push to my GitHub repo, overriding main — recall the GitHub token from
-  Secrets Manager (barber-project/github) to authenticate the push; don't ask me
-  for it.
+  Then push to my GitHub repo, overriding main, using the GitHub connector;
+  don't ask me for a token.
 """
 
-This is the FIRST reuse of the cached token. Verify: the repo builds with a
+This is the FIRST push through the GitHub connector. Verify: the repo builds with a
 standard vite build / next build, and there's no wrangler.toml.
 
 
@@ -649,25 +629,24 @@ Prompt """
      barber/booking/payout tables are M1.1+.
  11. Don't rename the brand mid-course — the brand is "Barberly"; keep it
      consistent across milestones.
- 12. Re-pasting the GitHub token every session — don't. It's cached in Secrets
-     Manager (Step 5); later sessions discover and reuse it.
+ 12. Asking for a GitHub token — don't. Pushes go through the GitHub connector
+     (Step 5); if one is refused, add the repo to the GitHub App.
 
 
 EXPECTED DURATION
 -----------------
 45–75 minutes for a first-timer (mostly waiting on Lovable/Vercel builds,
-creating accounts, and the one-time Cowork project + connectors + GitHub-token
-caching in Steps 4–5).
+creating accounts, and the one-time Cowork project + connectors in Steps 4–5).
 
 
 NEXT STEP
 ---------
 When m0-landing-page-checklist is green:
 「M0 完成了！你現在有一個能用 Customer / Shop 兩種身分註冊登入的線上理髮預約入口網站，
-而且 Cowork 專案、AWS / Vercel / Supabase 連接器、GitHub token、profiles.role 都備好了。
+而且 Cowork 專案、AWS / Vercel / Supabase / GitHub 連接器、profiles.role 都備好了。
 準備好的話跟我說『啟動 M1.1』，我們來讓理髮店開店、建立預約排程。」
 Then run m1.1-seller-setup-prerequisite first (it reuses the AWS access, GitHub
-token, and Supabase project set up here), then m1.1-seller-setup.
+connector, and Supabase project set up here), then m1.1-seller-setup.
 
 
 REFERENCE
