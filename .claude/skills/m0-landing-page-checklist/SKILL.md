@@ -15,13 +15,13 @@ Verifies the student actually completed M0 — not just *thinks* they did. Peopl
 
 | Section | CLI mode tool | Cowork mode equivalent |
 |---|---|---|
-| A — GitHub repo | `gh repo view` / `gh api` | **`git ls-remote` / `git fetch`** with the cached token (works in-sandbox), or the GitHub MCP / browser |
+| A — GitHub repo | `gh repo view` / `gh api` | the **GitHub connector**, **`git ls-remote`** (public repo, no token), or the browser |
 | B — Vercel deploy | `curl` | **Vercel MCP `get_deployment`** for deploy state + a **web-fetch** for page content (NOT `curl`) |
 | C — Landing page contents | `curl … \| grep` | **Browser / Playwright MCP is the PRIMARY path** (the SPA renders client-side — raw HTML is nearly empty) |
 | D — Auth + role | browser + Supabase MCP | **Supabase MCP `execute_sql`** (reads `auth.users` fine) + browser for the interactive loop |
 
 > **Cowork reality — the sandbox `curl` is proxy-blocked (returns 403), so every `curl` block below is CLI-mode-only.** In Cowork:
-> - **GitHub (Section A):** `git ls-remote <url>` / `git fetch` with the cached PAT works **inside the sandbox** — use it; no `gh` install needed.
+> - **GitHub (Section A):** the **GitHub connector** (GitHub Integration) reaches the repo — use it; no `gh` install and no token needed.
 > - **Vercel (Section B):** get deploy *state* from the **Vercel MCP `get_deployment`**, and page *content* from a **web-fetch tool** — not `curl`. **A plain web-fetch returns page CONTENT, not an HTTP status code**, so the "expect 200" checks below mean "distinguish the **SPA shell** (real page) from a **404 page**", not literally reading a `200`.
 > - **Landing contents (Section C):** use the **browser / Playwright MCP as the primary check** — the client-rendered SPA has only `<title>`/meta in raw HTML, so a grep is empty *by design*. Note **Chrome may not be connected** in Cowork; if so, this becomes a student-eyeballs-in-browser step.
 > - **Auth (Section D):** the **Supabase MCP `execute_sql`** reads `auth.users` (email, `email_confirmed_at`, `last_sign_in_at`) and `public.profiles` directly — this is the preferred method in **both** modes. The interactive parts (a live sign-in/sign-out click loop) still need a **real browser** — mark those student-performed, not scriptable.
@@ -44,7 +44,7 @@ Ask the student for:
   ```bash
   gh repo view <owner>/<repo> --json name,visibility,defaultBranchRef
   ```
-  **Cowork:** `git ls-remote https://github.com/<owner>/<repo>.git` (with the cached PAT) returns refs → the repo exists and is reachable; this works **inside the sandbox** (no `gh` needed). Confirm **public** by opening the repo URL, or via the GitHub MCP.
+  **Cowork:** the **GitHub connector** can read the repo (or `git ls-remote https://github.com/<owner>/<repo>.git` returns refs — a public repo needs no token) → the repo exists and is reachable (no `gh` needed). Confirm **public** by opening the repo URL, or via the GitHub MCP.
 - **A2** Recent commit (Lovable sync + the deployable-build push from Step 6):
   ```bash
   gh api repos/<owner>/<repo>/commits --jq '.[0].commit.message' | head -1
@@ -192,12 +192,12 @@ How many IAM users do I have now on my aws account?
 
 *Convert the GitHub repo to public if not yet (see above).*
 
-*Pass the GitHub token to AWS for Cowork*
-- Get a GitHub token → https://github.com/settings/personal-access-tokens → select the single repo → click **Contents** permission → enable **Read and write**.
+*Set up Connector / GitHub (no token needed)*
+- Cowork → **Customize** → **Connectors** → search **GitHub Integration** → **Connect** → select GitHub Integration → **Select repositories on GitHub** → **Install GitHub App** → select your app repo → **Save**.
+- Back in Cowork, confirm the repo shows as authorized.
 
-Prompt """ 
-Here is my GitHub Personal Access Token: XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX 
-Use aws mcp to store it in secrets manager so we can re-use it in a new session 
+Prompt """
+You can edit the "your GitHub repo" project in my GitHub repository ?
 """
 
 Prompt """ (source: https://github.com/uopsdod/claude-2-barber-booking-platform/blob/m0-landing-page/.claude/skills/m0-landing-page-checklist/SKILL.md)
@@ -210,7 +210,7 @@ Keep all existing UI, auth, the Customer/Barber role tab, and styling unchanged.
 
 Prompt """
 push the new Vercel-Compatible structure change to my github repo, overriding the main branch.
-Recall the GitHub token from Secrets Manager (barber-project/github) to authenticate the push — don't ask me for it.
+Use the GitHub connector to push — don't ask me for a token.
 """
 
 **Migrate the deployment host**
