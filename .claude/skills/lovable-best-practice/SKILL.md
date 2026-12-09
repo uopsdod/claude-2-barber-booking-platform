@@ -103,7 +103,7 @@ The **hard rules** apply identically in both modes — only the verification mec
 >
 > **The rule (6b — PascalCase):** React component files are `PascalCase.tsx` (`BookingDialog.tsx`, `BarberCard.tsx`) — not `booking-dialog.tsx`, not `bookingDialog.tsx`.
 
-**Why (6a):** Once a secret hits the GitHub repo it's in git history forever — even after deletion, every clone has it, and GitHub's secret scanner indexes it instantly. The service-role key bypasses all RLS; a leaked Stripe live key can move real money. A public course repo makes any leak immediate. (App-runtime keys belong in **Vercel env**, the GitHub PAT in **AWS Secrets Manager** — never in code; see [[supabase-best-practice]], [[aws-secrets-best-practice]].)
+**Why (6a):** Once a secret hits the GitHub repo it's in git history forever — even after deletion, every clone has it, and GitHub's secret scanner indexes it instantly. The service-role key bypasses all RLS; a leaked Stripe live key can move real money. A public course repo makes any leak immediate. (App-runtime keys belong in **Vercel env**, dev keys in **AWS Secrets Manager**, and GitHub access is the **GitHub connector** (no token at all) — never in code; see [[supabase-best-practice]], [[aws-secrets-best-practice]].)
 **Why (6b):** Lovable's default naming is inconsistent (kebab/camel/Pascal, sometimes mixed in one project). Once the project grows past M1, hunting for `<BookingDialog />` among three casings is a real tax. Pick PascalCase and tell Lovable to enforce it.
 
 **How to apply:**
@@ -153,4 +153,4 @@ Lovable two-way-syncs with GitHub once connected (M0 Step 3). If a later generat
 
 - [[m0-landing-page]] — the M0 build (the verbatim prompt + the 10 steps these rules support).
 - [[supabase-best-practice]] — auth-metadata-only in M0 (Rule 5), where the service-role key goes (Rule 6a), and the migration-driven `profiles`/data tables.
-- [[aws-secrets-best-practice]] — where the GitHub PAT lives (not in commits) and the app-runtime-keys-in-Vercel split.
+- [[aws-secrets-best-practice]] — where dev secrets live (not in commits), GitHub access via the connector, and the app-runtime-keys-in-Vercel split.
