@@ -102,7 +102,7 @@ Now that sandbox is connected, stash its secret key in Vercel so M2.1's build ha
 > - **Scope**：Production
 > 存檔後**點 Redeploy**（Vercel 在 build/啟動時才讀環境變數，不重新部署不會生效）。
 
-This is an **app-runtime key → Vercel env, NOT AWS Secrets Manager** ([[aws-secrets-best-practice]]; AWS holds only operational/dev secrets like the GitHub PAT). The Stripe secret key is server-only — it never ships in the browser bundle.
+This is an **app-runtime key → Vercel env, NOT AWS Secrets Manager** ([[aws-secrets-best-practice]]; AWS holds only operational/dev secrets like local-dev API keys). The Stripe secret key is server-only — it never ships in the browser bundle.
 
 ### A5 — Create the webhook endpoint + put `STRIPE_WEBHOOK_SECRET` in Vercel env
 
@@ -205,7 +205,7 @@ The clean, in-scope fix is to **stop stranding the admin until M2.2 builds the p
 > if (role === 'admin') return '/barbers'
 > ```
 >
-> Then commit + push (recall the GitHub PAT — see the build skill's discovery note) so the redeploy carries the fix. If the redirect already sends `admin` somewhere that exists (some scaffolds default everyone to `/barbers`), there's nothing to change — just confirm it doesn't point at `/admin/payouts`.
+> Then commit + push (through the GitHub connector — no token) so the redeploy carries the fix. If the redirect already sends `admin` somewhere that exists (some scaffolds default everyone to `/barbers`), there's nothing to change — just confirm it doesn't point at `/admin/payouts`.
 
 > **Note for Claude Code:** this is a **prereq step, not an M2.2 step** — promoting the admin is what *activates* the dead route, so the fix belongs right here next to the promotion. M2.2 (`[[m2.2-admin-to-seller-payment]]`) builds `/admin/payouts` and restores the redirect target; leave the `TODO(M2.2)` so that's discoverable.
 

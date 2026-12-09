@@ -51,7 +51,7 @@ Live keys exist but **return errors until the account is activated**. Activation
    - **leave `STRIPE_WEBHOOK_SECRET` for Section 3** — it changes too, but only after you create the live endpoint.
 3. Do **not** redeploy yet — finish Section 3 so all three live values land in one redeploy.
 
-> App-runtime Stripe keys live in **Vercel env**, never in AWS Secrets Manager (which is for the GitHub PAT + local-dev keys only). See [[aws-secrets-best-practice]].
+> App-runtime Stripe keys live in **Vercel env**, never in AWS Secrets Manager (which is for local-dev keys only). See [[aws-secrets-best-practice]].
 
 ---
 

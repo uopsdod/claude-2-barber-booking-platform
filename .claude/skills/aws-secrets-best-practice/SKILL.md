@@ -1,20 +1,20 @@
 ---
 name: aws-secrets-best-practice
-description: The AWS operating SOP for the 抽成制理髮師預約平台 — a TWO-job AWS footprint: Secrets Manager (for OPERATIONAL/DEV secrets only, the `barber-project/*` namespace: the GitHub PAT and any local-dev API key) and Route 53 (DNS record management for the M3 custom domain). Covers region pinning (us-east-1), the explicit rule that APP-RUNTIME keys (Stripe, Supabase) live in VERCEL ENV not AWS, hosted-zone basics + CNAME/A/ALIAS UPSERT for M3, AWS MCP (`call_boto3`) conventions, and why Supabase Vault is NOT used here. Use whenever a student is storing the GitHub PAT, setting up AWS credentials/MCP, or wiring Route 53 DNS for the domain. Apply proactively.
+description: The AWS operating SOP for the 抽成制理髮師預約平台 — a TWO-job AWS footprint: Secrets Manager (for OPERATIONAL/DEV secrets only, the `barber-project/*` namespace: any local-dev API key — GitHub access is the GitHub connector, not a stored token) and Route 53 (DNS record management for the M3 custom domain). Covers region pinning (us-east-1), the explicit rule that APP-RUNTIME keys (Stripe, Supabase) live in VERCEL ENV not AWS, hosted-zone basics + CNAME/A/ALIAS UPSERT for M3, AWS MCP (`call_boto3`) conventions, and why Supabase Vault is NOT used here. Use whenever a student is storing a dev secret, setting up AWS credentials/MCP, or wiring Route 53 DNS for the domain. Apply proactively.
 ---
 
 # AWS Secrets Best Practice (Barber Booking — Secrets Manager + Route 53)
 
 This course uses AWS for **exactly two jobs**, and the discipline is in keeping them straight:
 
-1. **Secrets Manager** — stores **operational / developer** secrets only, under the **`barber-project/*`** namespace: the **GitHub PAT** (`barber-project/github`) that lets Claude Code push to the repo, and any **API key you use during local development**. These are reached during the *build*, not at app request time.
+1. **Secrets Manager** — stores **operational / developer** secrets only, under the **`barber-project/*`** namespace: any **API key you use during local development**. These are reached during the *build*, not at app request time. **GitHub access is NOT a secret here:** Claude pushes to the repo through the **GitHub connector** (Cowork → Customize → Connectors → **GitHub Integration**, with the GitHub App installed on the app repo) — no Personal Access Token is created or stored.
 2. **Route 53** — holds the **DNS records** for the M3 custom domain. We do **not** register a domain via AWS; we take the **Vercel-provided DNS records** and enter them into Route 53.
 
 The **bright line** that prevents most confusion: **app-runtime keys** — `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, the Supabase URL + publishable key — live in **Vercel environment variables**, **not** AWS. They're read by Next.js API routes at request time; routing them through AWS would add a request-time AWS dependency for no benefit. AWS holds the secrets you reach for *while building*; Vercel holds the secrets the *running app* reads.
 
 AWS access in Cowork is the official **AWS MCP** connector, signed in through the browser (OAuth — no IAM user, no access key; set up in [[m0-landing-page]] Step 4.2). Its `aws___run_script` tool runs a short Python script that calls AWS with `call_boto3(...)`. **Every** call pins **`region_name="us-east-1"`** (CLI: `--region us-east-1`). When you (Claude Code) guide a student through AWS work, **apply these rules proactively** — stop them before they break one.
 
-> **AWS here is small and deliberate — no compute stack.** This course runs **no** Lambda / DynamoDB / SQS / API-Gateway — all app logic is Next.js API routes (Vercel serverless functions) + Supabase, so any Lambda/DDB/VPC/IAM-role rules **do not apply**. AWS does exactly two jobs: the **two-kinds-of-secret** discipline (the GitHub PAT in Secrets Manager) and **Route 53** DNS for the M3 custom domain — both with **region pinning**. That's it.
+> **AWS here is small and deliberate — no compute stack.** This course runs **no** Lambda / DynamoDB / SQS / API-Gateway — all app logic is Next.js API routes (Vercel serverless functions) + Supabase, so any Lambda/DDB/VPC/IAM-role rules **do not apply**. AWS does exactly two jobs: the **two-kinds-of-secret** discipline (dev secrets in Secrets Manager, app-runtime keys in Vercel env) and **Route 53** DNS for the M3 custom domain — both with **region pinning**. That's it.
 
 ---
 
@@ -54,10 +54,10 @@ The hard rules apply identically in both — only the command surface differs.
 
 ### Rule 2 — Secrets Manager is for OPERATIONAL/DEV secrets only (`barber-project/*`). APP-RUNTIME keys go to Vercel env, not AWS.
 
-> **The rule:** Store in Secrets Manager **only** the secrets you use *while building*: the **GitHub PAT** (`barber-project/github`) and any **local-dev API key** — under the **`barber-project/*`** namespace. **Never** put `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, or `SUPABASE_SERVICE_ROLE_KEY` in AWS — those are **app-runtime** keys and live in **Vercel environment variables**.
+> **The rule:** Store in Secrets Manager **only** the secrets you use *while building*: any **local-dev API key** (e.g. `openai-api-key` in M4) — under the **`barber-project/*`** namespace. **Never** put `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, or `SUPABASE_SERVICE_ROLE_KEY` in AWS — those are **app-runtime** keys and live in **Vercel environment variables**.
 
 **Why:** There are **two kinds of secret with two homes**, and mixing them is the central confusion:
-- **Operational/dev secrets** (GitHub PAT, local-dev keys) are read by **you/Claude Code during the build** — to push code, to run a script locally. Caching them once in Secrets Manager means a fresh Cowork session **recalls the same token** instead of re-pasting it.
+- **Operational/dev secrets** (local-dev keys) are read by **you/Claude Code during the build** — e.g. to run a script locally. Caching them once in Secrets Manager means a fresh Cowork session **recalls the same key** instead of re-pasting it. (Pushing code needs no secret: the **GitHub connector** carries the student's GitHub authorization.)
 - **App-runtime secrets** (Stripe, Supabase service-role) are read by **Next.js API routes at request time, on Vercel**. The idiomatic, lowest-latency place for those is **Vercel env** — the server reads them directly. Routing them through AWS would make every webhook/checkout call do an AWS `GetSecretValue` first: a needless request-time dependency, more latency, more IAM surface, for zero benefit.
 
 Putting a Stripe/Supabase runtime key in AWS isn't a security win — it's an architecture smell that adds a moving part. Keep the line clean.
@@ -68,19 +68,19 @@ Putting a Stripe/Supabase runtime key in AWS isn't a security win — it's an ar
 resp = await call_boto3(service_name="secretsmanager", operation_name="ListSecrets",
                         region_name="us-east-1")
 names = [s["Name"] for s in resp["SecretList"]]
-result = {"github_secrets": [n for n in names if "github" in n.lower()]}
+result = {"openai_secrets": [n for n in names if "openai" in n.lower()]}
 result
-#   → ["barber-project/github"]  ⇒ SKIP collection, reuse it
-#   → []                         ⇒ collect the PAT, then (next script):
+#   → ["openai-api-key"]  ⇒ SKIP collection, reuse it
+#   → []                  ⇒ collect the key, then (next script):
 #      await call_boto3(service_name="secretsmanager", operation_name="CreateSecret",
 #                       region_name="us-east-1",
-#                       params={"Name": "barber-project/github",
-#                               "SecretString": "<the github_pat_… token>"})
+#                       params={"Name": "openai-api-key", "SecretString": "<the sk-… key>"})
 # update an existing one → PutSecretValue (replaces the whole value)
 ```
-(CLI mode: `aws secretsmanager list-secrets --region us-east-1 --query "SecretList[].Name"`, then `aws secretsmanager create-secret --name barber-project/github --secret-string '<token>' --region us-east-1`.)
-- The canonical operational set: **`barber-project/github`** (the GitHub PAT — a real write-credential; scope it Contents:RW on the one repo) and **`barber-project/<dev-tool>`** for any local-dev API key.
-- **PAT secret name can differ** — that's why the check above lists all names and matches `github` rather than looking up one exact name (a real build had it under `github/personal-access-token`). Use whichever exists; don't re-collect.
+(CLI mode: `aws secretsmanager list-secrets --region us-east-1 --query "SecretList[].Name"`, then `aws secretsmanager create-secret --name <name> --secret-string '<key>' --region us-east-1`.)
+- The canonical operational set: **`barber-project/<dev-tool>`** (or the name a milestone documents, e.g. `openai-api-key`) for any local-dev API key.
+- **Secret names can differ between installs** — that's why the check above lists all names and matches a substring rather than looking up one exact name. Use whichever exists; don't re-collect.
+- **No GitHub token in Secrets Manager.** Pushes go through the **GitHub connector** (GitHub Integration). If a push is refused, the GitHub App isn't installed on the app repo: have the student open Cowork → Customize → Connectors → GitHub Integration → *Select repositories on GitHub* → add the app repo → Save. Don't ask for a Personal Access Token. (An older install may still have a `barber-project/github` / `github/personal-access-token` secret — leave it unused; the student can delete it and revoke the token on GitHub.)
 - **App-runtime keys:** set them in **Vercel → Settings → Environment Variables** (Production scope). Stripe live-key handling: [[stripe-go-live]]. Supabase key split: [[supabase-best-practice]] Rule 4.
 - **Chat-retention caveat:** a key briefly appears in the transcript on its way to `CreateSecret`; because it's stored **once** (not re-pasted every session) exposure is small, but rotate at course end.
 
@@ -118,12 +118,12 @@ result
 
 ## Why not Supabase Vault (decision recorded)
 
-A reasonable question: Supabase **Vault** is an encrypted Postgres table, and in Cowork the Supabase MCP **can** read a Vault secret in-session via `execute_sql` (`SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = '…'`) and use it — e.g. to fetch the GitHub PAT for a `git push`. Functionally that's **equivalent** to fetching the PAT from AWS via the AWS MCP. So why AWS Secrets Manager?
+A reasonable question: Supabase **Vault** is an encrypted Postgres table, and in Cowork the Supabase MCP **can** read a Vault secret in-session via `execute_sql` (`SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = '…'`) and use it — e.g. to fetch a local-dev API key. Functionally that's **equivalent** to fetching it from AWS via the AWS MCP. So why AWS Secrets Manager?
 
 **Because we need an AWS account for Route 53 (M3) regardless.** Given AWS is already in the stack for DNS, **reusing the same account for Secrets Manager adds no new dependency** — whereas Vault would be the *only* reason to lean on Supabase for secrets, and it wouldn't remove AWS from the picture (DNS still requires it). On top of "no new dependency," AWS Secrets Manager gives:
 
 - **Finer, purpose-built IAM** — scope `GetSecretValue` to `arn:aws:secretsmanager:us-east-1:<acct>:secret:barber-project/*`, separate from database access.
-- **Plaintext reads kept off the DB connection** — fetching the PAT doesn't run a `SELECT decrypted_secret …` over the same connection the app uses for live data; secret reads are a distinct, CloudTrail-logged AWS API path.
+- **Plaintext reads kept off the DB connection** — fetching a dev key doesn't run a `SELECT decrypted_secret …` over the same connection the app uses for live data; secret reads are a distinct, CloudTrail-logged AWS API path.
 - **One mental model for "build-time secrets"** — they all live in `barber-project/*`, found the same way every session.
 
 **Net:** Vault would mainly earn its keep if we wanted to **drop AWS entirely** — which we can't, because of DNS. Since AWS is non-negotiable for Route 53, Secrets Manager is the lower-friction home for the operational secrets. (This says nothing about *app* data, which lives in Supabase tables with RLS — see [[supabase-best-practice]].)
@@ -134,12 +134,12 @@ A reasonable question: Supabase **Vault** is an encrypted Postgres table, and in
 
 1. **`ResourceNotFoundException` on a secret you just created** → Rule 1 (no `--region us-east-1` → wrong default region).
 2. **A Stripe/Supabase service-role key in Secrets Manager** → Rule 2 (app-runtime keys go to **Vercel env**, not AWS — move it).
-3. **Re-pasting the GitHub PAT every session** → Rule 2 (it's cached in `barber-project/github`; check-then-collect, and grep both possible names).
+3. **Asking the student for a GitHub token** → don't. Pushes use the **GitHub connector** (Rule 2); if a push is refused, the GitHub App needs access to the app repo.
 4. **DNS won't resolve after creating the Route 53 record** → Rule 3 (the registrar's nameservers aren't delegated to this hosted zone, or you edited the wrong zone).
 5. **`ChangeResourceRecordSets` fails "record already exists"** → Rule 3 (use **`UPSERT`**, not `CREATE`).
 6. **AWS MCP call fails** → check `operation_name` is PascalCase (`ListSecrets`, not `list-secrets`) and `region_name="us-east-1"` is set. If *every* call fails with a sign-in / auth error, the session expired — reconnect the AWS MCP connector (Rule 1 box above).
 7. **HTTPS cert never issues in Vercel** → the CNAME/A target doesn't match what Vercel asked for, or DNS hasn't propagated — re-check the record against Vercel's exact value and `dig` it.
-8. **GitHub PAT pasted into a commit / the front-end** → it's a write-credential; rotate immediately and store only in Secrets Manager ([[lovable-best-practice]] Rule 6a).
+8. **A token or key pasted into a commit / the front-end** → it's a credential; rotate immediately ([[lovable-best-practice]] Rule 6a).
 
 ---
 
@@ -156,7 +156,7 @@ When a student asks "shouldn't we put the Stripe key in Secrets Manager too / sp
 
 ## Cross-references
 
-- [[m0-landing-page]] — connects the AWS MCP (Step 4.2, browser sign-in) and caches the GitHub PAT in `barber-project/github` (Rule 2).
+- [[m0-landing-page]] — connects the AWS MCP (Step 4.2, browser sign-in) and the GitHub connector (GitHub Integration) that Claude pushes with.
 - [[m3-domain]] — the M3 build that creates the Vercel-provided DNS records in Route 53 (Rule 3).
 - [[m3-domain-prerequisites]] — the lightweight carryover check that the AWS MCP reaches Route 53 (no new setup).
 - [[supabase-best-practice]] — where the app-runtime Supabase keys live (Vercel env), and why Vault isn't used for secrets here.
