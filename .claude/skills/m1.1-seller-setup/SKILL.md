@@ -5,7 +5,7 @@ description: 抽成制理髮師預約平台 Milestone 1.1 — let a shop list ON
 
 # M1.1 — 理髮店上架與預約排程（上架理髮師、建立預約排程）
 
-> **Workflow note (read first):** **Lovable is M0-only.** From M1.1 on the loop is **code → GitHub → Vercel**: Claude Cowork writes the code in the repo (Vite/React + Supabase migrations), commits + pushes (recall the PAT from Secrets Manager), and Vercel auto-deploys. There is **no "paste into Lovable" step** in this milestone — the verbatim blocks below are **specs to implement in the codebase**, not Lovable prompts.
+> **Workflow note (read first):** **Lovable is M0-only.** From M1.1 on the loop is **code → GitHub → Vercel**: Claude Cowork writes the code in the repo (Vite/React + Supabase migrations), commits + pushes (through the GitHub connector — no token), and Vercel auto-deploys. There is **no "paste into Lovable" step** in this milestone — the verbatim blocks below are **specs to implement in the codebase**, not Lovable prompts.
 >
 > ⚠️ **"the repo" = the APP repo, NOT the course/skills repo. There are TWO repos.** (1) The **app repo** (the Vite/React project Vercel builds — e.g. `barberly-landing-auth`), which holds `package.json`, `src/`, the UI. **All the code edits below happen here.** (2) The **course/skills repo** (e.g. `claude-2-barber-booking-platform`), which on each milestone branch holds **only `.claude/`** — no app code. Cloning the skills repo "to edit the UI" turns up **nothing to edit** — a real time-sink. Everywhere this skill says "the repo", it means the **app repo**. The prerequisite captures its URL ([[m1.1-seller-setup-prerequisite]] Step 0) — use that, don't rediscover it.
 
@@ -40,7 +40,7 @@ Trigger phrases:
 - "建立預約排程" / "發布可預約時段" / "publish bookable slots"
 - Any prompt mapping to "理髮店上架理髮師、列服務、排可預約時段"
 
-Run **`m1.1-seller-setup-prerequisite` first** — it confirms M0 is green (auth + `profiles.role`), the Supabase MCP is reachable, and the GitHub token is cached, then does one verified read against the new/empty schema. Do NOT load this skill for M1.2 (the buyer side) — that has its own skill `[[m1.2-buyer-setup]]`.
+Run **`m1.1-seller-setup-prerequisite` first** — it confirms M0 is green (auth + `profiles.role`), the Supabase MCP is reachable, and the GitHub connector can push to the app repo, then does one verified read against the new/empty schema. Do NOT load this skill for M1.2 (the buyer side) — that has its own skill `[[m1.2-buyer-setup]]`.
 
 ## Execution mode (Cowork-first)
 
@@ -48,7 +48,7 @@ This milestone runs in **Cowork on Desktop**, the workbench M0 set up. **Unlike 
 
 | Work | Cowork mode | CLI mode |
 |---|---|---|
-| UI changes (onboarding form, `/shop/bookings`) | **Edit the repo directly** (Vite/React), then commit + push to GitHub via the cached token | Same: edit the repo, `git push` with the PAT from Secrets Manager |
+| UI changes (onboarding form, `/shop/bookings`) | **Edit the repo directly** (Vite/React), then commit + push to GitHub through the **GitHub connector** (no token) | Same: edit the repo, `git push` with your own git login |
 | Schema + RLS (`platform_settings`/`barbers`/`services`/`bookable_slots`) | The Supabase MCP **`apply_migration`** tool | `supabase db push` / SQL editor (but the course always uses `apply_migration`) |
 | Regenerate DB types after a migration | The Supabase MCP **`generate_typescript_types`** tool → overwrite `src/integrations/supabase/types.ts` | same MCP call |
 | RLS sanity check | The Supabase MCP **`get_advisors`** tool | same MCP call |
@@ -62,7 +62,7 @@ Every Supabase change goes through a **migration** (the `apply_migration` tool),
 ![Barber platform architecture (M1.1) — the shop side. The student drives Cowork (claude code), which pushes UI to the GitHub repo (→ Vercel-hosted Product Site) and applies migrations to the student's own Supabase. New in M1.1: the single-row platform_settings config plus RLS-protected tables — barbers (shop_id → profiles, with shop-only bank fields on profiles), services (barber_id, category, price, required_slots), and bookable_slots (barber_id, starts_at/ends_at — no status column; a slot is just a slot_minutes-long time window). A shop signs in (profiles.role = 'shop'), fills the onboarding form (barber profile + required bank info), and uses /shop/bookings to publish slots and edit services. RLS scopes every row to its shop; bank fields are readable only by the shop + admin. The customer-facing browse/booking surfaces and the bookings table are greyed-out (they arrive in M1.2).](assets/architecture-m1.png)
 
 How the diagram maps to M1.1:
-- **You → Cowork (claude code) → Repo (GitHub) → Product Site (Vercel):** the onboarding form + `/shop/bookings` ship through the same push loop M0 established (token recalled from Secrets Manager).
+- **You → Cowork (claude code) → Repo (GitHub) → Product Site (Vercel):** the onboarding form + `/shop/bookings` ship through the same push loop M0 established (the GitHub connector).
 - **Cowork → Database (Supabase):** `platform_settings` + the new tenant tables + their RLS policies are applied via `apply_migration` (Step 3); `get_advisors` checks them (Step 4).
 - **`profiles.role = 'shop'`:** the seam from M0 — the role tab + "Become a shop" flow set it; the shop surfaces gate on it.
 - **Greyed-out (M1.2):** `bookings`, `/barbers`, `/barbers/[id]`, the booking dialog. Don't build them here.
@@ -403,7 +403,7 @@ The shop's control room. **Implement this in the codebase** (edit the repo direc
 
 > **Note for Claude Code (author-only — keep OUT of student-facing copy):** in M1.2 a booking spans **N = service.required_slots** consecutive slots (use `required_slots` directly, not `ceil(duration/30)`), held via the `booking_slots` join table; a slot's availability is derived via a `NOT EXISTS` anti-join against `booking_slots`, and the booking lifecycle (`pending_payment` → `paid`) lives on `bookings` in M1.2 / M2.1. M1.1 builds none of that — just the time windows.
 
-Then push to GitHub (recall the token from Secrets Manager — don't re-paste) and let Vercel redeploy. Finally verify M1.1:
+Then push to GitHub (through the GitHub connector — no token) and let Vercel redeploy. Finally verify M1.1:
 
 > **ask:** "Run the `m1.1-seller-setup-checklist` skill."
 
@@ -421,7 +421,7 @@ Then push to GitHub (recall the token from Secrets Manager — don't re-paste) a
 7. **Letting `role` flip to `admin`** — the upgrade path writes `shop` only. `admin` is promoted via a one-off migration in the M2.1 prereq, never self-served.
 8. **Building M1.2 here** — no `bookings` table, no `/barbers/[id]`, no booking dialog. Those are `[[m1.2-buyer-setup]]`.
 9. **Service-role key in the front-end** — never. The barber UI uses the publishable key + RLS; service-role stays in Vercel server env ([[supabase-best-practice]]).
-10. **Re-pasting the GitHub token** — it's cached in Secrets Manager from M0; recall it for the push.
+10. **Asking for a GitHub token** — don't; push through the GitHub connector set up in M0.
 11. **Reaching for Lovable** — don't. **Lovable is M0-only.** M1.1 UI is written directly in the repo, then pushed; Vercel auto-deploys ([[lovable-best-practice]]).
 12. **Stale `types.ts`** — after a migration, regenerate `src/integrations/supabase/types.ts` (Step 3b) or the code-first UI won't type-check against the new tables.
 

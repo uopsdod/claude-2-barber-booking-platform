@@ -38,7 +38,7 @@ Do NOT load this for M2.1 (that's the Stripe金流 — the webhook that flips a 
 | Part | Cowork mode | Pure-CLI mode |
 |---|---|---|
 | Supabase VIEW + TABLE + RLS + the RPCs | **Supabase MCP `apply_migration`** (preferred both modes) | same MCP call, or `supabase db push` with a migration file |
-| Front-end pages (`/admin/payouts`, `/shop/earnings`) | Claude Code edits the code in the **app repo** → push to GitHub (discover the GitHub PAT in Secrets Manager — list secrets, find the GitHub-PAT one; its name varies per install) → Vercel auto-deploys | edit code locally, `git push`, Vercel auto-deploys |
+| Front-end pages (`/admin/payouts`, `/shop/earnings`) | Claude Code edits the code in the **app repo** → push to GitHub through the **GitHub connector** (no token) → Vercel auto-deploys | edit code locally, `git push`, Vercel auto-deploys |
 | The "Build payout" / "Mark as transferred" / "Cancel" actions | each calls an **atomic RPC** (admin-only) | same |
 | Verification | Supabase MCP `execute_sql` + the live Vercel URL | `curl` + SQL editor |
 
@@ -60,7 +60,7 @@ How the pieces map to M2.2:
 
 ## Conversational flow
 
-You (Claude Code) **implement the BUILD (Steps 0–4) yourself, in order — do NOT pause to ask the student for permission between steps. Run the build straight through in one shot**, doing each step, then **verifying it yourself before moving to the next**, leveraging every tool you have — the Supabase MCP (`apply_migration` / `execute_sql` / `generate_typescript_types` / `get_advisors`), the GitHub push (**discover** the PAT in Secrets Manager — list the secrets and pick the GitHub-PAT one; its exact name varies per install (e.g. `github/personal-access-token`), so don't hard-code `barber-project/github` — and push to the **app repo**, not the course/skills repo — don't re-ask), and direct reads / the live Vercel URL. Report what you did and verified as you go; don't stop and wait for a "go ahead" between build steps.
+You (Claude Code) **implement the BUILD (Steps 0–4) yourself, in order — do NOT pause to ask the student for permission between steps. Run the build straight through in one shot**, doing each step, then **verifying it yourself before moving to the next**, leveraging every tool you have — the Supabase MCP (`apply_migration` / `execute_sql` / `generate_typescript_types` / `get_advisors`), the GitHub push (through the **GitHub connector** — no token — and push to the **app repo**, not the course/skills repo), and direct reads / the live Vercel URL. Report what you did and verified as you go; don't stop and wait for a "go ahead" between build steps.
 
 > **Verifying the deploy landed (gap-closed 2026):** if the **Vercel MCP is connected**, it *does* see the project — confirm the push built by listing deployments for the project (`list_deployments` / `get_deployment` by project + team id) and checking the latest reached `state: READY` (a fresh commit is usually `READY` in ~30–40s). That's the cleanest build check. The old "the Vercel connector shows no projects, so builds can't be verified" caveat is **stale** — don't repeat it. (The sandbox `curl` against the live URL is still proxy-blocked — a `000/403` is NOT "the site is down"; use the Vercel MCP or the URL-fetch MCP, per [[supabase-best-practice]] Rule 7.)
 
@@ -411,7 +411,7 @@ You should see one row per **owed** `paid` booking (those with `payout_id IS NUL
 
 ### Step 2 — Build the `/admin/payouts` builder (live owed list + filters + multi-select → build payout)
 
-Have Claude Code build this page directly in the repo (edit the code and `git push`; from M1.1 on the UI is written in the repo, not Lovable). **Two-repo reminder:** the app code lives in the **app repo** (the Lovable-scaffolded site, e.g. `<owner>/barberly-landing-auth`) — the course/skills repo only holds `.claude/`. Push the UI to the **app repo**. To do so, **discover** the GitHub PAT: list the AWS Secrets Manager secrets and pick the GitHub-PAT one — its name varies per install (e.g. `github/personal-access-token` in `us-east-1`), so don't assume `barber-project/github`. The page is **gated to `role='admin'` by a route guard AND by RLS** — both, so a non-admin can't reach the route and couldn't read the data even if they did (see the Access gate below for the per-scaffold guard).
+Have Claude Code build this page directly in the repo (edit the code and `git push`; from M1.1 on the UI is written in the repo, not Lovable). **Two-repo reminder:** the app code lives in the **app repo** (the Lovable-scaffolded site, e.g. `<owner>/barberly-landing-auth`) — the course/skills repo only holds `.claude/`. Push the UI to the **app repo**. Push through the **GitHub connector** (GitHub Integration) — no token; if the push is refused, the GitHub App needs the app repo added (Cowork → Customize → Connectors → GitHub Integration). The page is **gated to `role='admin'` by a route guard AND by RLS** — both, so a non-admin can't reach the route and couldn't read the data even if they did (see the Access gate below for the per-scaffold guard).
 
 > Build an **admin-only** payout builder + ledger page at **`/admin/payouts`**.
 >

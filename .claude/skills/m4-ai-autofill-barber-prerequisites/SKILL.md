@@ -9,7 +9,7 @@ description: One-time setup before Milestone 4 (the egg unit「AI 自動填寫�
 
 > **Source of truth = GitHub `main` + the Supabase project, not a local checkout.** Have the student **`git pull` on `main`** first, and confirm the migration list is current — M4 edits the `/shop` page, so a stale local `src/` would have you editing the wrong file ([[supabase-best-practice]] watch-out #11).
 
-> **What's new in M4 = exactly one outside service: OpenAI.** M0–M2 already wired AWS + Supabase MCP + Vercel + the GitHub PAT (+ Stripe). M4 adds an **OpenAI API key** — used for three things in one function: GPT **looks at the photos**, OpenAI **embeddings** turn text into vectors, and GPT **writes** the intro/captions. One key covers all three. Everything else (the vector database) lives in the **same Supabase project** via the `pgvector` extension — no new database, no Edge Function, no new npm dependency.
+> **What's new in M4 = exactly one outside service: OpenAI.** M0–M2 already wired AWS + Supabase MCP + Vercel + the GitHub connector (+ Stripe). M4 adds an **OpenAI API key** — used for three things in one function: GPT **looks at the photos**, OpenAI **embeddings** turn text into vectors, and GPT **writes** the intro/captions. One key covers all three. Everything else (the vector database) lives in the **same Supabase project** via the `pgvector` extension — no new database, no Edge Function, no new npm dependency.
 
 > ⚠️ **Where the OpenAI key lives: AWS Secrets Manager is the source, Vercel env is the runtime copy, and it is NEVER `VITE_`.** Same pattern the student already used for their other credentials: they stored the key in **AWS Secrets Manager** as **`openai-api-key`** (us-east-1) from the step sheet, so you can reference it without asking again. The app itself runs on Vercel, so the serverless function reads it from **Vercel env `OPENAI_API_KEY`** (Sensitive). A `VITE_`-prefixed var is inlined into the browser bundle — anyone could read the key and run up the student's OpenAI bill. **Never print, echo or log the key value** — not in chat, not in a commit, not in a file.
 
@@ -50,11 +50,11 @@ result = {"arn": d["ARN"], "starts_with_sk": val.startswith("sk-") or '"sk-' in 
 result
 ```
 (CLI mode: `aws secretsmanager describe-secret --secret-id openai-api-key --region us-east-1`.)
-- Found → note the ARN. Then check the value **without printing it** (`GetSecretValue`, as above) and check only two things: the value starts with **`sk-`** (usually `sk-proj-…`), and it is a bare string (or a JSON with one obvious key field — accept either, like the GitHub PAT).
+- Found → note the ARN. Then check the value **without printing it** (`GetSecretValue`, as above) and check only two things: the value starts with **`sk-`** (usually `sk-proj-…`), and it is a bare string (or a JSON with one obvious key field — accept either).
 - **Not found** → the student skipped the step sheet's「Set Up OpenAI Credential」part. Tell them (in their language) to go back to that part: top up billing (≥ US$5), create the key, and ask you to store it as `openai-api-key`. Then re-run A1.
 - **Value starts with `key_`** (or anything other than `sk-`) → that's the key's **ID**, not the secret, and every call would fail with `401 invalid_api_key`. Ask the student to create a new key, copy the `sk-…` string shown once, and ask you to **update** `openai-api-key` with it.
 
-> **Note for Claude Code:** the secret name/region can drift between installs (the course has seen this with the GitHub PAT). If `openai-api-key` isn't in us-east-1, run `ListSecrets` and match by name (`openai`), then use what you find.
+> **Note for Claude Code:** the secret name/region can drift between installs (the course has seen this with earlier secrets). If `openai-api-key` isn't in us-east-1, run `ListSecrets` and match by name (`openai`), then use what you find.
 
 ### A2 — Copy it into Vercel env + add the model name (Vercel MCP)
 

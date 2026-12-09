@@ -40,7 +40,7 @@ Run `[[m4-ai-autofill-barber-prerequisites]]` first if it hasn't been run — th
 |---|---|---|
 | pgvector + `style_refs` + RLS + `match_style_refs` | **Supabase MCP `apply_migration`** | same MCP call, or `supabase db push` |
 | Seed the 24 references | **`apply_migration`** (a second, data-only migration) | same |
-| `/api/ai/autofill` + `api/_openai.ts` | Claude Code edits the **app repo** → push to GitHub (discover the GitHub PAT in Secrets Manager — its name varies per install) → Vercel auto-deploys | edit locally, `git push` |
+| `/api/ai/autofill` + `api/_openai.ts` | Claude Code edits the **app repo** → push to GitHub through the **GitHub connector** (no token) → Vercel auto-deploys | edit locally, `git push` |
 | `/shop` button + draft dialog | same (code-first, no Lovable) | same |
 | Verification | Supabase MCP `execute_sql` + Vercel MCP `list_deployments` + the student pressing the button | `curl` + SQL editor |
 
